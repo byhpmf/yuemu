@@ -48,7 +48,7 @@ const PageLayout = ({ children, activePath = '/' }: PageLayoutProps) => {
             ))}
           </nav>
           {/* 工具组：海报样式 / 退出 / 主题（贴底） */}
-          <div className='mt-auto flex flex-col items-center gap-1'>
+          <div className='mt-auto flex flex-col items-center gap-1 [@media(min-width:768px)_and_(max-width:1400px)]:pb-8'>
             <div className='mb-1 h-px w-8 bg-gray-300/70 dark:bg-gray-700' />
             <WallStyleToggle />
             <LogoutButton />
