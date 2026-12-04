@@ -30,7 +30,7 @@ import {
   DefaultVideoLayout,
 } from '@vidstack/react/player/layouts/default';
 import Hls from 'hls.js';
-import { ArrowLeftRight, Gauge, ListVideo } from 'lucide-react';
+import { ArrowLeftRight, Gauge, ListVideo, Play } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -89,6 +89,8 @@ function PlayPageClient() {
   // 是否已经开始过播放（用于竖屏中间大播放按钮：仅未开始时显示）
   const [hasStarted, setHasStarted] = useState(false);
   const hasStartedRef = useRef(false);
+  const [stallNotice, setStallNotice] = useState(false);
+  const stallNoticeRef = useRef(false);
   const [showShortcutHint, setShowShortcutHint] = useState(false);
   const [shortcutText, setShortcutText] = useState('');
   const [shortcutDirection, setShortcutDirection] = useState('');
@@ -786,6 +788,69 @@ function PlayPageClient() {
       void tryAutoSwitch();
     }
   }, [sourceHealth, healthChecking, searchResults, currentSource, currentId]);
+
+  // 卡顿看门狗：已开始播放、未暂停，但进度 9 秒不动（源卡住或原生 HLS 假死）时恢复：
+  // 第一次先原地重载当前源（保留进度），重载后仍卡则走自动换源
+  const stallRef = useRef({
+    lastTime: -1,
+    lastProgressAt: 0,
+    reloads: 0,
+    key: '',
+  });
+  useEffect(() => {
+    stallRef.current.lastProgressAt = Date.now();
+    const setNotice = (v: boolean) => {
+      if (stallNoticeRef.current !== v) {
+        stallNoticeRef.current = v;
+        setStallNotice(v);
+      }
+    };
+    const timer = setInterval(() => {
+      const player = playerRef.current as any;
+      if (!player || !hasStartedRef.current) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        stallRef.current.lastProgressAt = Date.now();
+        return;
+      }
+      if (player.paused || player.ended) {
+        stallRef.current.lastProgressAt = Date.now();
+        stallRef.current.lastTime = -1;
+        return;
+      }
+      const ct = player.currentTime || 0;
+      const now = Date.now();
+      if (
+        stallRef.current.lastTime < 0 ||
+        Math.abs(ct - stallRef.current.lastTime) > 0.3
+      ) {
+        stallRef.current.lastTime = ct;
+        stallRef.current.lastProgressAt = now;
+        setNotice(false);
+        return;
+      }
+      if (now - stallRef.current.lastProgressAt < 9000) return;
+      // 确认卡住
+      const key = `${currentSourceRef.current}-${currentIdRef.current}-${currentEpisodeIndexRef.current}`;
+      if (stallRef.current.key !== key) {
+        stallRef.current.key = key;
+        stallRef.current.reloads = 0;
+      }
+      stallRef.current.lastProgressAt = now;
+      setNotice(true);
+      if (stallRef.current.reloads < 1) {
+        stallRef.current.reloads += 1;
+        resumeTimeRef.current = ct;
+        hasStartedRef.current = false;
+        setHasStarted(false);
+        ignoreSourceChangeRef.current = true;
+        setPlayerReloadKey((k) => k + 1);
+      } else {
+        void tryAutoSwitch();
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 处理换源
   const handleSourceChange = async (
@@ -1641,11 +1706,7 @@ function PlayPageClient() {
               ? {
                   // 竖屏：隐藏原生快进/快退与小窗（已移到顶栏右上角）；
                   // 中间大播放按钮只在还没开始播放时显示，开始后消失
-                  playButton: hasStarted ? null : (
-                    <PlayButton className='vds-button' aria-label='播放'>
-                      <PlayIcon className='vds-icon' />
-                    </PlayButton>
-                  ),
+                  playButton: null,
                   seekBackwardButton: null,
                   seekForwardButton: null,
                   pipButton: null,
@@ -2222,6 +2283,32 @@ function PlayPageClient() {
           </div>
         </div>
       </MediaPlayer>
+      {/* 竖屏未开始播放时的大按钮：自有覆盖层，不依赖播放器布局是否就绪 */}
+      {portraitMode && !hasStarted && (
+        <button
+          type='button'
+          aria-label='播放'
+          onClick={() => {
+            try {
+              const r = playerRef.current?.play() as any;
+              if (r && typeof r.catch === 'function') r.catch(() => undefined);
+            } catch {
+              // 忽略异常
+            }
+          }}
+          className='absolute inset-0 z-30 flex items-center justify-center'
+        >
+          <span className='flex h-16 w-16 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm'>
+            <Play className='ml-1 h-8 w-8 fill-current' />
+          </span>
+        </button>
+      )}
+      {/* 卡顿自动恢复提示 */}
+      {stallNotice && (
+        <div className='pointer-events-none absolute left-1/2 top-16 z-40 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/70 px-4 py-2 text-sm text-white backdrop-blur-sm'>
+          播放卡顿，正在自动恢复…
+        </div>
+      )}
       </div>
 
       {/* 竖屏：播放器下方内容区（选集 / 播放资源直接排在这里，不用浮层盖视频） */}
