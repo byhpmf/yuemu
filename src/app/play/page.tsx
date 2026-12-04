@@ -6,6 +6,7 @@ import {
   checkEpisodePlayable,
   processImageUrl,
   qualityFromText,
+  qualityRank,
 } from '@/lib/utils';
 
 import {
@@ -739,6 +740,7 @@ function PlayPageClient() {
     if (!results.length) return false;
     let best: SearchResult | null = null;
     let bestMs = Infinity;
+    let bestQ = -1;
     for (const r of results) {
       const key = `${r.source}-${r.id}`;
       const h = health[key];
@@ -749,7 +751,9 @@ function PlayPageClient() {
       )
         continue;
       if (autoTriedRef.current.has(key)) continue;
-      if (h.ms < bestMs) {
+      const q = qualityRank(h.quality ?? qualityFromText(r.remarks, r.title));
+      if (q > bestQ || (q === bestQ && h.ms < bestMs)) {
+        bestQ = q;
         bestMs = h.ms;
         best = r;
       }
@@ -2028,6 +2032,15 @@ function PlayPageClient() {
                         const ra = rank(a);
                         const rb = rank(b);
                         if (ra !== rb) return ra - rb;
+                        const qa = qualityRank(
+                          sourceHealth[`${a.source}-${a.id}`]?.quality ??
+                            qualityFromText(a.remarks, a.title)
+                        );
+                        const qb = qualityRank(
+                          sourceHealth[`${b.source}-${b.id}`]?.quality ??
+                            qualityFromText(b.remarks, b.title)
+                        );
+                        if (qa !== qb) return qb - qa;
                         if (ra === 0) {
                           return (
                             (sourceHealth[`${a.source}-${a.id}`]?.ms ?? 0) -
@@ -2325,6 +2338,15 @@ function PlayPageClient() {
                     const ra = rank(a);
                     const rb = rank(b);
                     if (ra !== rb) return ra - rb;
+                    const qa = qualityRank(
+                      sourceHealth[`${a.source}-${a.id}`]?.quality ??
+                        qualityFromText(a.remarks, a.title)
+                    );
+                    const qb = qualityRank(
+                      sourceHealth[`${b.source}-${b.id}`]?.quality ??
+                        qualityFromText(b.remarks, b.title)
+                    );
+                    if (qa !== qb) return qb - qa;
                     if (ra === 0) {
                       return (
                         (sourceHealth[`${a.source}-${a.id}`]?.ms ?? 0) -
