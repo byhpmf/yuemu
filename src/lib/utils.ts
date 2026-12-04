@@ -44,6 +44,26 @@ export function qualityFromPlaylist(text: string): string | undefined {
   return '标清';
 }
 
+// 清晰度排序权重：越高越靠前。
+// 未知（20）排在「高清」之下、「标清」之上——没标注的源可能其实不错，
+// 而明确标清的是确认低画质，压到最后。
+export function qualityRank(quality?: string | null): number {
+  switch (quality) {
+    case '4K':
+      return 50;
+    case '1080P':
+      return 40;
+    case '720P':
+      return 30;
+    case '高清':
+      return 25;
+    case '标清':
+      return 10;
+    default:
+      return 20;
+  }
+}
+
 // 从源自带文字（备注/标题等）推断清晰度，判断不出返回 undefined（不乱标）
 export function qualityFromText(
   ...texts: (string | undefined | null)[]
