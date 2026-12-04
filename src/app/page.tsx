@@ -102,11 +102,11 @@ function HomeClient() {
 
   return (
     <PageLayout>
-      <div className={`${wallRounded ? 'px-2' : 'px-0'} sm:px-10 pt-1.5 pb-2 sm:py-8 overflow-visible [@media(min-width:768px)_and_(max-width:1400px)]:flex [@media(min-width:768px)_and_(max-width:1400px)]:flex-col [@media(min-width:768px)_and_(max-width:1400px)]:justify-center [@media(min-width:768px)_and_(max-width:1400px)]:min-h-dvh`}>
+      <div className={`${wallRounded ? 'px-2' : 'px-0'} sm:px-10 pt-1.5 pb-2 sm:py-8 overflow-visible`}>
         <div className={wallRounded ? 'max-w-[95%] mx-auto' : 'sm:max-w-[95%] sm:mx-auto'}>
             <>
               {/* 九大分类海报墙：紧密相连、大小混排，点卡片进栏目 */}
-              <div className={`grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 ${wallRounded ? 'gap-2' : 'gap-0'} [grid-auto-flow:dense] grid-rows-4 [height:calc(100dvh-11rem)] sm:grid-rows-none sm:[height:auto]`}>
+              <div className={`grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 ${wallRounded ? 'gap-2' : 'gap-0'} [grid-auto-flow:dense] grid-rows-4 [height:calc(100dvh-11rem)] sm:grid-rows-none sm:[height:auto] [@media(min-width:768px)_and_(max-width:1400px)]:!h-[calc(100dvh_-_4rem)] [@media(min-width:768px)_and_(max-width:1400px)]:content-center`}>
                 {/* 历史记录（宽卡）：封面用最近一条记录，点进看全部观看历史 */}
                 {(() => {
                   const tileClass = (wide: boolean) =>
