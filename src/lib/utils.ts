@@ -1,3 +1,153 @@
+import type { SearchResult } from './types';
+
+// ---------- 多季聚合 ----------
+// 解析标题里的季信息：第X季（中文/阿拉伯数字）、Season X、S0X 结尾、之XX篇
+export interface SeasonParse {
+  base: string;
+  season: number | null;
+  part: string | null;
+}
+
+const CN_NUM: Record<string, number> = {
+  一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
+};
+
+function parseCnSeason(str: string): number | null {
+  if (/^\d+$/.test(str)) return parseInt(str, 10);
+  if (str === '十') return 10;
+  const ti = str.indexOf('十');
+  if (ti >= 0) {
+    const high = ti === 0 ? 1 : CN_NUM[str[ti - 1]];
+    const low = ti === str.length - 1 ? 0 : CN_NUM[str[ti + 1]];
+    if (high === undefined || low === undefined) return null;
+    return high * 10 + low;
+  }
+  return CN_NUM[str] ?? null;
+}
+
+export function parseSeasonTitle(raw: string): SeasonParse {
+  const t = (raw || '').replace(/\s+/g, '');
+  let m = t.match(/^(.*?)第([一二三四五六七八九十\d]+)季(.*)$/);
+  if (m) {
+    const n = parseCnSeason(m[2]);
+    if (n !== null) {
+      return {
+        base: (m[1] + m[3]).replace(/[之·\-—:：]$/, ''),
+        season: n,
+        part: null,
+      };
+    }
+  }
+  m = t.match(/^(.*?)season(\d{1,2})(.*)$/i);
+  if (m) {
+    return {
+      base: (m[1] + m[3]).replace(/[之·\-—:：]$/, ''),
+      season: parseInt(m[2], 10),
+      part: null,
+    };
+  }
+  // 篇：优先按「之」切分；没有「之」时按常见篇名长度（4 字名+篇=5）切分
+  if (t.endsWith('篇')) {
+    const zhiIdx = t.lastIndexOf('之');
+    if (zhiIdx > 0 && t.length - zhiIdx <= 8) {
+      return { base: t.slice(0, zhiIdx), season: null, part: t.slice(zhiIdx + 1) };
+    }
+    for (const partLen of [5, 4, 3, 6]) {
+      if (t.length - partLen >= 2) {
+        return {
+          base: t.slice(0, t.length - partLen),
+          season: null,
+          part: t.slice(t.length - partLen),
+        };
+      }
+    }
+  }
+  return { base: t, season: null, part: null };
+}
+
+export interface SeasonGroup {
+  label: string;
+  items: SearchResult[];
+}
+
+// 把同基础名的结果按季/篇分组。裸标题（无季标记）的归类：
+// 已有明确第1季时裸标题多半是全集合集 → 「全集」；否则裸标题就是第一季 → 「第1季」；
+// 只有篇、没有季号时裸标题是正片 → 「正片」。
+export function buildSeasonGroups(
+  pool: SearchResult[],
+  openedTitle: string
+): { groups: SeasonGroup[]; defaultLabel: string | null } {
+  const opened = parseSeasonTitle(openedTitle);
+  interface G {
+    key: string;
+    label: string;
+    sortKey: number;
+    items: SearchResult[];
+  }
+  const map = new Map<string, G>();
+  const seen = new Set<string>();
+  let partSeq = 0;
+  for (const r of pool) {
+    const dk = `${r.source}-${r.id}`;
+    if (seen.has(dk)) continue;
+    seen.add(dk);
+    const pr = parseSeasonTitle(r.title);
+    if (pr.base !== opened.base) continue;
+    let key: string;
+    let sortKey: number;
+    if (pr.season !== null) {
+      key = `s${pr.season}`;
+      sortKey = pr.season;
+    } else if (pr.part) {
+      key = `p:${pr.part}`;
+      sortKey = 500 + partSeq++;
+    } else {
+      key = 'bare';
+      sortKey = 0;
+    }
+    let g = map.get(key);
+    if (!g) {
+      g = {
+        key,
+        label:
+          pr.season !== null ? `第${pr.season}季` : pr.part ? pr.part : '',
+        sortKey,
+        items: [],
+      };
+      map.set(key, g);
+    }
+    g.items.push(r);
+  }
+  const bare = map.get('bare');
+  if (bare) {
+    if (map.has('s1')) {
+      bare.label = '全集';
+      bare.sortKey = 999;
+    } else if (Array.from(map.keys()).some((k) => k.startsWith('s'))) {
+      bare.label = '第1季';
+      bare.sortKey = 1;
+    } else {
+      bare.label = '正片';
+      bare.sortKey = 0;
+    }
+  }
+  const groups = Array.from(map.values())
+    .sort((a, b) => a.sortKey - b.sortKey)
+    .map((g) => ({ label: g.label, items: g.items }));
+  let defaultLabel: string | null = null;
+  if (opened.season !== null) {
+    defaultLabel = `第${opened.season}季`;
+  } else if (opened.part) {
+    defaultLabel = opened.part;
+  } else if (bare) {
+    defaultLabel = bare.label;
+  }
+  if (!groups.some((g) => g.label === defaultLabel)) {
+    defaultLabel = groups[0]?.label ?? null;
+  }
+  return { groups, defaultLabel };
+}
+
 export function cleanHtmlTags(text: string): string {
   if (!text) return '';
   return text
