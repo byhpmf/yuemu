@@ -2,7 +2,11 @@
 
 'use client';
 
-import { checkEpisodePlayable, processImageUrl } from '@/lib/utils';
+import {
+  checkEpisodePlayable,
+  processImageUrl,
+  qualityFromText,
+} from '@/lib/utils';
 
 import {
   type MediaProviderAdapter,
@@ -178,7 +182,7 @@ function PlayPageClient() {
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [sourceHealth, setSourceHealth] = useState<
-    Record<string, { ok: boolean; ms: number }>
+    Record<string, { ok: boolean; ms: number; quality?: string }>
   >({});
   const [healthChecking, setHealthChecking] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -189,7 +193,7 @@ function PlayPageClient() {
   const playerErroredRef = useRef(false);
   const searchResultsRef = useRef<SearchResult[]>([]);
   const sourceHealthRef = useRef<
-    Record<string, { ok: boolean; ms: number }>
+    Record<string, { ok: boolean; ms: number; quality?: string }>
   >({});
   const healthCheckingRef = useRef(false);
 
@@ -709,7 +713,7 @@ function PlayPageClient() {
           })
         )
           .then((entries) => {
-            const map: Record<string, { ok: boolean; ms: number }> = {};
+            const map: Record<string, { ok: boolean; ms: number; quality?: string }> = {};
             entries.forEach(([key, val]) => {
               if (val) map[key] = val;
             });
@@ -2038,6 +2042,9 @@ function PlayPageClient() {
                         String(result.id) === String(currentId);
                       const health =
                         sourceHealth[`${result.source}-${result.id}`];
+                      const quality =
+                        health?.quality ??
+                        qualityFromText(result.remarks, result.title);
                       return (
                         <div
                           key={`${result.source}-${result.id}`}
@@ -2092,6 +2099,18 @@ function PlayPageClient() {
                                 {result.source_name}
                               </div>
                               <div>
+                                {quality ? (
+                                  <span
+                                    className={
+                                      quality === '4K'
+                                        ? 'text-amber-400 font-semibold'
+                                        : 'text-sky-300'
+                                    }
+                                  >
+                                    {quality}
+                                    {health ? ' · ' : ''}
+                                  </span>
+                                ) : null}
                                 {health ? (
                                   health.ok ? (
                                     <span className='text-green-400'>
@@ -2320,6 +2339,9 @@ function PlayPageClient() {
                       String(result.id) === String(currentId);
                     const health =
                       sourceHealth[`${result.source}-${result.id}`];
+                    const quality =
+                      health?.quality ??
+                      qualityFromText(result.remarks, result.title);
                     return (
                       <div
                         key={`${result.source}-${result.id}`}
@@ -2348,6 +2370,17 @@ function PlayPageClient() {
                             {result.source_name}
                           </span>
                           <span className='shrink-0 text-[11px]'>
+                            {quality ? (
+                              <span
+                                className={
+                                  quality === '4K'
+                                    ? 'text-amber-400 font-semibold'
+                                    : 'text-sky-300'
+                                }
+                              >
+                                {quality}{' '}
+                              </span>
+                            ) : null}
                           {isCurrentSource ? (
                             <span className='rounded bg-green-500 px-2 py-1 font-medium text-white'>
                               当前播放
