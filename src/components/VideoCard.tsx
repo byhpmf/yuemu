@@ -1,0 +1,297 @@
+import { Heart, Link as LinkIcon } from 'lucide-react';
+import { processImageUrl } from '@/lib/utils';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
+
+import { deletePlayRecord, isFavorited, toggleFavorite } from '@/lib/db.client';
+
+interface VideoCardProps {
+  id: string;
+  source: string;
+  title: string;
+  poster: string;
+  episodes?: number;
+  source_name: string;
+  progress?: number;
+  year?: string;
+  from?: string;
+  currentEpisode?: number;
+  douban_id?: number;
+  onDelete?: () => void;
+}
+
+function CheckCircleCustom() {
+  return (
+    <span className='inline-flex items-center justify-center'>
+      <svg
+        width='24'
+        height='24'
+        viewBox='0 0 32 32'
+        fill='none'
+        xmlns='http://www.w3.org/2000/svg'
+      >
+        <circle cx='16' cy='16' r='13' stroke='white' strokeWidth='2' />
+        <path
+          d='M11 16.5L15 20L21 13.5'
+          stroke='white'
+          strokeWidth='2'
+          strokeLinecap='round'
+          strokeLinejoin='round'
+        />
+      </svg>
+    </span>
+  );
+}
+
+function PlayCircleSolid({
+  className = '',
+  fillColor = 'none',
+}: {
+  className?: string;
+  fillColor?: string;
+}) {
+  return (
+    <svg
+      width='44'
+      height='44'
+      viewBox='0 0 44 44'
+      fill='none'
+      xmlns='http://www.w3.org/2000/svg'
+      className={`${className} block relative`}
+    >
+      <circle
+        cx='22'
+        cy='22'
+        r='20'
+        stroke='white'
+        strokeWidth='1.5'
+        fill={fillColor}
+      />
+      <polygon points='19,15 19,29 29,22' fill='white' />
+    </svg>
+  );
+}
+
+export default function VideoCard({
+  id,
+  title,
+  poster,
+  episodes,
+  source,
+  source_name,
+  progress,
+  year,
+  from,
+  currentEpisode,
+  douban_id,
+  onDelete,
+}: VideoCardProps) {
+  const [playHover, setPlayHover] = useState(false);
+  const [favorited, setFavorited] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const router = useRouter();
+
+  // 检查初始收藏状态
+  useEffect(() => {
+    (async () => {
+      try {
+        const fav = await isFavorited(source, id);
+        setFavorited(fav);
+      } catch (err) {
+        throw new Error('检查收藏状态失败');
+      }
+    })();
+  }, [source, id]);
+
+  // 切换收藏状态
+  const handleToggleFavorite = async (
+    e: React.MouseEvent<HTMLSpanElement | SVGElement, MouseEvent>
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    // 如果是从收藏夹移除，立即更新UI
+    if (favorited && from === 'favorites') {
+      setIsDeleting(true);
+      onDelete?.();
+    }
+
+    try {
+      const newState = await toggleFavorite(source, id, {
+        title,
+        source_name,
+        year: year || '',
+        cover: poster,
+        total_episodes: episodes ?? 1,
+        save_time: Date.now(),
+      });
+      setFavorited(newState);
+    } catch (err) {
+      // 如果删除失败且是收藏夹，恢复显示
+      if (isDeleting) {
+        setIsDeleting(false);
+      }
+      throw new Error('切换收藏状态失败');
+    }
+  };
+
+  // 删除对应播放记录
+  const handleDeleteRecord = async (
+    e: React.MouseEvent<HTMLSpanElement | SVGElement, MouseEvent>
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    try {
+      await deletePlayRecord(source, id);
+      onDelete?.();
+    } catch (err) {
+      throw new Error('删除播放记录失败');
+    }
+  };
+
+  const hideCheckCircle = from === 'favorites' || from === 'search';
+  const alwaysShowHeart = from === 'favorites';
+
+  return (
+    <Link
+      href={`/detail?source=${source}&id=${id}&title=${encodeURIComponent(
+        title
+      )}${year ? `&year=${year}` : ''}${from ? `&from=${from}` : ''}`}
+    >
+      <div
+        className={`group relative w-full rounded-lg bg-transparent flex flex-col cursor-pointer transition-all duration-300 ease-in-out ${
+          isDeleting ? 'opacity-0 scale-90' : ''
+        }`}
+      >
+        {/* 海报图片容器 */}
+        <div className='relative aspect-[2/3] w-full overflow-hidden rounded-md group-hover:scale-[1.02] transition-all duration-400 cubic-bezier(0.4,0,0.2,1)'>
+          <Image
+            src={processImageUrl(poster)}
+            alt={title}
+            fill
+            sizes='(max-width: 640px) 34vw, (max-width: 1024px) 20vw, (max-width: 1536px) 15vw, 220px'
+            className='object-cover transition-transform duration-500 cubic-bezier(0.4,0,0.2,1) group-hover:scale-110'
+            referrerPolicy='no-referrer'
+            priority={false}
+          />
+
+          {/* Hover 效果层 */}
+          <div
+            className={`absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent ${
+              alwaysShowHeart
+                ? 'opacity-50 group-hover:opacity-100'
+                : 'opacity-0 group-hover:opacity-100'
+            } transition-all duration-300 cubic-bezier(0.4,0,0.2,1) flex items-center justify-center overflow-hidden`}
+          >
+            {/* 播放按钮 */}
+            <div className='absolute inset-0 flex items-center justify-center pointer-events-auto'>
+              <div
+                className={`transition-all duration-300 cubic-bezier(0.4,0,0.2,1) ${
+                  playHover ? 'scale-100 opacity-100' : 'scale-90 opacity-70'
+                }`}
+                style={{ cursor: 'pointer' }}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  router.push(
+                    `/play?source=${source}&id=${id}&title=${encodeURIComponent(
+                      title
+                    )}${year ? `&year=${year}` : ''}`
+                  );
+                }}
+                onMouseEnter={() => setPlayHover(true)}
+                onMouseLeave={() => setPlayHover(false)}
+              >
+                <PlayCircleSolid fillColor={playHover ? '#22c55e' : 'none'} />
+              </div>
+            </div>
+
+            {/* 右侧操作按钮组 */}
+            <div className='absolute bottom-2 right-2 sm:bottom-4 sm:right-4 flex items-center gap-3 transform transition-all duration-300 cubic-bezier(0.4,0,0.2,1) group-hover:scale-110'>
+              {!hideCheckCircle && (
+                <span
+                  onClick={handleDeleteRecord}
+                  title='标记已看'
+                  className='inline-flex items-center justify-center opacity-70 hover:opacity-100 transition-opacity duration-200'
+                >
+                  <CheckCircleCustom />
+                </span>
+              )}
+
+              <span
+                onClick={handleToggleFavorite}
+                title={favorited ? '移除收藏' : '加入收藏'}
+                className={`inline-flex items-center justify-center ${
+                  alwaysShowHeart ? 'opacity-100' : 'opacity-70'
+                } hover:opacity-100 transition-opacity duration-200`}
+              >
+                <Heart
+                  className={`h-4 w-4 sm:h-5 sm:w-5 ${
+                    favorited ? 'scale-105 text-red-500' : 'text-white/90'
+                  }`}
+                  strokeWidth={2}
+                  fill={favorited ? 'currentColor' : 'none'}
+                />
+              </span>
+            </div>
+          </div>
+
+          {/* 集数矩形展示框 - 增加条件判断：仅当有多个集数且已播放时显示 */}
+          {episodes && episodes > 1 && currentEpisode && (
+            <div className='absolute top-2 right-2 min-w-[1.875rem] h-5 sm:h-7 sm:min-w-[2.5rem] bg-green-500/90 dark:bg-green-600/90 rounded-md flex items-center justify-center px-2 shadow-md text-[0.55rem] sm:text-xs'>
+              <span className='text-white font-bold leading-none'>
+                {currentEpisode}
+              </span>
+              <span className='mx-1 text-white/80'>/</span>
+              <span className='text-white font-bold leading-none'>
+                {episodes}
+              </span>
+            </div>
+          )}
+
+          {/* 豆瓣链接按钮 */}
+          {douban_id && from === 'search' && (
+            <a
+              href={`https://movie.douban.com/subject/${douban_id}`}
+              target='_blank'
+              rel='noopener noreferrer'
+              onClick={(e) => e.stopPropagation()}
+              className='absolute top-2 left-2 scale-90 group-hover:scale-100 opacity-0 group-hover:opacity-100 transition-all duration-300 cubic-bezier(0.4,0,0.2,1)'
+            >
+              <div className='w-4 h-4 sm:w-7 sm:h-7 rounded-full bg-[#22c55e] flex items-center justify-center shadow-md opacity-70 hover:opacity-100 transition-all duration-200 ease-in-out hover:scale-110 hover:bg-[#16a34a]'>
+                <LinkIcon className='w-4 h-4 text-white' strokeWidth={2} />
+              </div>
+            </a>
+          )}
+        </div>
+
+        {/* 播放进度条 - 移至图片容器外部，标题上方 */}
+        {progress !== undefined && (
+          <div className='mt-1 h-1 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden'>
+            <div
+              className='h-full bg-[#22c55e] rounded-full transition-all duration-200'
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        )}
+
+        {/* 信息层 */}
+        <span className='mt-2 px-1 block text-gray-900 font-semibold truncate w-full text-center text-xs sm:text-sm dark:text-gray-200 transition-all duration-400 cubic-bezier(0.4,0,0.2,1) group-hover:translate-y-[-2px] translate-y-1 opacity-80 group-hover:opacity-100 group-hover:text-green-600 dark:group-hover:text-green-400'>
+          {title}
+        </span>
+
+        {/* 来源信息 */}
+        {source && (
+          <span className='mt-1 px-1 block text-gray-500 text-[0.5rem] sm:text-xs w-full text-center dark:text-gray-400 transition-all duration-400 cubic-bezier(0.4,0,0.2,1) group-hover:translate-y-[-2px] translate-y-1 opacity-80 group-hover:opacity-100'>
+            <span className='inline-block border border-gray-500/60 rounded px-2 py-[1px] dark:border-gray-400/60'>
+              {source_name}
+            </span>
+          </span>
+        )}
+      </div>
+    </Link>
+  );
+}
