@@ -36,6 +36,7 @@ function HomeClient() {
   const [sectionData, setSectionData] = useState<
     Record<string, DoubanItem[]>
   >({});
+  const [wallSrc, setWallSrc] = useState('/api/wallpaper');
   const [latestRecord, setLatestRecord] = useState<{
     source: string;
     id: string;
@@ -173,13 +174,17 @@ function HomeClient() {
                         </Link>
                       ) : (
                         <Link href='/history' className={tileClass(true)}>
-                          {/* 无历史记录时用经典蓝天绿草地壁纸（Bliss）当海报 */}
-                          <Image
-                            src='/images/bliss.jpg'
+                          {/* 无历史记录时用必应随机壁纸当海报（失败兜底 Bliss） */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={wallSrc}
                             alt='历史记录'
-                            fill
-                            sizes='(max-width: 640px) 66vw, 40vw'
-                            className='object-cover object-center transition-transform duration-500 group-hover:scale-105'
+                            onError={() => {
+                              if (wallSrc !== '/images/bliss.jpg') {
+                                setWallSrc('/images/bliss.jpg');
+                              }
+                            }}
+                            className='absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105'
                           />
                           {labelBlock('历史记录', '暂无观看记录')}
                         </Link>
