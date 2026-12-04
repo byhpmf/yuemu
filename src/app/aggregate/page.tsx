@@ -7,6 +7,7 @@ import {
   checkEpisodePlayable,
   processImageUrl,
   qualityFromText,
+  qualityRank,
 } from '@/lib/utils';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -287,6 +288,10 @@ function AggregatePageClient() {
     const ra = rank(ha);
     const rb = rank(hb);
     if (ra !== rb) return ra - rb;
+    // 同档内清晰度高的靠前（实测优先，其次备注推断），同清晰度再比速度
+    const qa = qualityRank(ha?.quality ?? qualityFromText(a.remarks, a.title));
+    const qb = qualityRank(hb?.quality ?? qualityFromText(b.remarks, b.title));
+    if (qa !== qb) return qb - qa;
     if (ra === 0 && ha && hb) return ha.ms - hb.ms;
     return 0;
   });
