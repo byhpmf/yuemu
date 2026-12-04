@@ -4,14 +4,16 @@
 
 import { Heart, LinkIcon } from 'lucide-react';
 import {
+  buildSeasonGroups,
   checkEpisodePlayable,
+  parseSeasonTitle,
   processImageUrl,
   qualityFromText,
   qualityRank,
 } from '@/lib/utils';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 
 import { isFavorited, toggleFavorite } from '@/lib/db.client';
 import { SearchResult } from '@/lib/types';
@@ -31,6 +33,8 @@ function AggregatePageClient() {
   const [sourceHealth, setSourceHealth] = useState<
     Record<string, { ok: boolean; ms: number; quality?: string }>
   >({});
+  const [seasonPool, setSeasonPool] = useState<SearchResult[]>([]);
+  const [activeSeason, setActiveSeason] = useState<string | null>(null);
   const [healthChecking, setHealthChecking] = useState(false);
   // 选集相关状态：当前选中的源、是否倒序显示集数、源选择器是否展开
   const [selectedSourceKey, setSelectedSourceKey] = useState<string | null>(
@@ -130,6 +134,30 @@ function AggregatePageClient() {
         if (matched.length > 0) {
           setResults(pickBestGroup(groupByTitleYear(matched)));
         }
+        // 多季聚合：收集同基础名（去掉第X季/篇名）的全部结果作为季池；
+        // 打开的标题本身带季标记时，原搜索词搜不到其他季，再用基础名补搜一次
+        const openedBase = parseSeasonTitle(title || query).base;
+        const pool: SearchResult[] = [];
+        const collectPool = (list: SearchResult[]) => {
+          list.forEach((r) => {
+            if (parseSeasonTitle(r.title).base === openedBase) pool.push(r);
+          });
+        };
+        collectPool(all);
+        if (openedBase && openedBase !== (title || query).replace(/\s+/g, '')) {
+          try {
+            const res2 = await fetch(
+              `/api/search?q=${encodeURIComponent(openedBase)}`
+            );
+            if (res2.ok) {
+              const d2 = await res2.json();
+              collectPool(d2.results || []);
+            }
+          } catch {
+            // 补搜失败不影响当前季
+          }
+        }
+        setSeasonPool(pool);
       } catch (e) {
         setError(e instanceof Error ? e.message : '搜索失败');
       } finally {
@@ -140,11 +168,29 @@ function AggregatePageClient() {
     fetchData();
   }, [query, router]);
 
+  // 多季分组：同基础名的季/篇做成选择器，切换后源与选集跟随该季
+  const seasonData = useMemo(
+    () => buildSeasonGroups(seasonPool, title || query),
+    [seasonPool, title, query]
+  );
+  const multiSeason = seasonData.groups.length > 1;
+  const effectiveSeasonLabel = activeSeason ?? seasonData.defaultLabel;
+  const displayResults = useMemo(() => {
+    if (!multiSeason) return results;
+    const g = seasonData.groups.find((x) => x.label === effectiveSeasonLabel);
+    return g ? g.items : results;
+  }, [multiSeason, seasonData, effectiveSeasonLabel, results]);
+  const switchSeason = (label: string) => {
+    setActiveSeason(label);
+    setSelectedSourceKey(null);
+    setUserPicked(false);
+  };
+
   // 结果出来后，在浏览器端逐个检测每个源第一集是否可播，用于排序与标记
   useEffect(() => {
-    if (results.length === 0) return;
+    if (displayResults.length === 0) return;
     const unique = Array.from(
-      new Map(results.map((r) => [r.source, r])).values()
+      new Map(displayResults.map((r) => [r.source, r])).values()
     ).filter((r) => r.episodes && r.episodes.length > 0);
     if (unique.length === 0) return;
     let cancelled = false;
@@ -170,7 +216,7 @@ function AggregatePageClient() {
     return () => {
       cancelled = true;
     };
-  }, [results]);
+  }, [displayResults]);
 
   // 选出信息最完整的字段
   const chooseString = (vals: (string | undefined)[]): string | undefined => {
@@ -276,7 +322,7 @@ function AggregatePageClient() {
   );
 
   const uniqueSources = Array.from(
-    new Map(results.map((r) => [r.source, r])).values()
+    new Map(displayResults.map((r) => [r.source, r])).values()
   );
 
   // 按可播性排序：确认可播（按响应快慢）在前，无法确认的居中，明确失败的在后
@@ -355,7 +401,7 @@ function AggregatePageClient() {
   }, [visibleSources, sourceHealth, selectedSourceKey, userPicked]);
 
   // 详情映射，便于快速获取每个源的集数
-  const sourceDetailMap = new Map(results.map((d) => [d.source, d]));
+  const sourceDetailMap = new Map(displayResults.map((d) => [d.source, d]));
 
   return (
     <PageLayout activePath='/aggregate'>
@@ -571,6 +617,44 @@ function AggregatePageClient() {
                         </span>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {/* 季度选择：有多季/多篇时出现，切换后源与选集跟随 */}
+                {multiSeason && (
+                  <div className='mb-7'>
+                    <div className='text-lg font-semibold mb-3'>季度</div>
+                    <div className='flex gap-2 overflow-x-auto scrollbar-hide -mx-2 px-2 -my-1 py-1'>
+                      {seasonData.groups.map((g) => {
+                        const active = g.label === effectiveSeasonLabel;
+                        const maxEps = Math.max(
+                          ...g.items.map((r) => r.episodes.length),
+                          0
+                        );
+                        return (
+                          <button
+                            key={g.label}
+                            onClick={() => switchSeason(g.label)}
+                            className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-all active:scale-[0.97] ${
+                              active
+                                ? 'bg-green-500 text-white shadow-lg shadow-green-500/20'
+                                : 'bg-white/70 dark:bg-white/10 text-gray-700 dark:text-gray-200 ring-1 ring-black/5 dark:ring-white/10'
+                            }`}
+                          >
+                            {g.label}
+                            {maxEps > 1 && (
+                              <span
+                                className={`ml-1.5 text-xs ${
+                                  active ? 'text-white/80' : 'text-gray-400'
+                                }`}
+                              >
+                                {maxEps}集
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
