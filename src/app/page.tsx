@@ -173,7 +173,14 @@ function HomeClient() {
                         </Link>
                       ) : (
                         <Link href='/history' className={tileClass(true)}>
-                          {posterImg(undefined, '历史记录', true, true)}
+                          {/* 无历史记录时用经典蓝天绿草地壁纸（Bliss）当海报 */}
+                          <Image
+                            src='/images/bliss.jpg'
+                            alt='历史记录'
+                            fill
+                            sizes='(max-width: 640px) 66vw, 40vw'
+                            className='object-cover object-center transition-transform duration-500 group-hover:scale-105'
+                          />
                           {labelBlock('历史记录', '暂无观看记录')}
                         </Link>
                       )}
