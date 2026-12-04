@@ -27,10 +27,42 @@ export function processImageUrl(url: string | null | undefined): string {
 
 // 在浏览器端检测一集是否可播：能拉到合法 m3u8（或视频文件）返回 { ok: true }，
 // 明确 HTTP 报错返回 { ok: false }，因网络/跨域无法确认时返回 null（不下结论）。
+// 从 m3u8 主播放列表文本推断最高清晰度（解析 STREAM-INF 的 RESOLUTION，取最高档）
+export function qualityFromPlaylist(text: string): string | undefined {
+  if (!text.includes('#EXT-X-STREAM-INF')) return undefined;
+  let maxH = 0;
+  const re = /RESOLUTION=\d+x(\d+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const h = parseInt(m[1], 10);
+    if (h > maxH) maxH = h;
+  }
+  if (maxH <= 0) return undefined;
+  if (maxH >= 2000) return '4K';
+  if (maxH >= 1000) return '1080P';
+  if (maxH >= 700) return '720P';
+  return '标清';
+}
+
+// 从源自带文字（备注/标题等）推断清晰度，判断不出返回 undefined（不乱标）
+export function qualityFromText(
+  ...texts: (string | undefined | null)[]
+): string | undefined {
+  const t = texts.filter(Boolean).join(' ');
+  if (!t) return undefined;
+  if (/4k|2160p|uhd/i.test(t)) return '4K';
+  if (/1080p|fhd/i.test(t)) return '1080P';
+  if (/720p/i.test(t)) return '720P';
+  if (/高清/.test(t)) return '高清';
+  if (/(?:^|[^A-Za-z])HD(?:[^A-Za-z]|$)/.test(t)) return '高清';
+  if (/标清|480p|360p/.test(t)) return '标清';
+  return undefined;
+}
+
 export async function checkEpisodePlayable(
   url: string,
   timeoutMs = 10000
-): Promise<{ ok: boolean; ms: number } | null> {
+): Promise<{ ok: boolean; ms: number; quality?: string } | null> {
   if (!url) return null;
   const started = performance.now();
   const controller = new AbortController();
@@ -68,7 +100,7 @@ export async function checkEpisodePlayable(
       const { done, value } = await reader.read();
       if (done) break;
       if (value) text += decoder.decode(value, { stream: true });
-      if (text.includes('#EXTM3U')) break;
+      if (text.includes('#EXTM3U') && !text.includes('#EXT-X-STREAM-INF')) break;
     }
     try {
       await reader.cancel();
@@ -78,6 +110,7 @@ export async function checkEpisodePlayable(
     return {
       ok: text.includes('#EXTM3U'),
       ms: Math.round(performance.now() - started),
+      quality: qualityFromPlaylist(text),
     };
   } catch {
     return null;
