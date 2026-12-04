@@ -3,7 +3,11 @@
 'use client';
 
 import { Heart, LinkIcon } from 'lucide-react';
-import { checkEpisodePlayable, processImageUrl } from '@/lib/utils';
+import {
+  checkEpisodePlayable,
+  processImageUrl,
+  qualityFromText,
+} from '@/lib/utils';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -24,7 +28,7 @@ function AggregatePageClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sourceHealth, setSourceHealth] = useState<
-    Record<string, { ok: boolean; ms: number }>
+    Record<string, { ok: boolean; ms: number; quality?: string }>
   >({});
   const [healthChecking, setHealthChecking] = useState(false);
   // 选集相关状态：当前选中的源、是否倒序显示集数、源选择器是否展开
@@ -152,7 +156,7 @@ function AggregatePageClient() {
     )
       .then((entries) => {
         if (cancelled) return;
-        const map: Record<string, { ok: boolean; ms: number }> = {};
+        const map: Record<string, { ok: boolean; ms: number; quality?: string }> = {};
         entries.forEach(([src, val]) => {
           if (val) map[src] = val;
         });
@@ -576,6 +580,8 @@ function AggregatePageClient() {
                   <div className='flex gap-3 overflow-x-auto scrollbar-hide -mx-2 px-2 -my-2 py-2'>
                     {visibleSources.map((src) => {
                       const h = sourceHealth[src.source];
+                      const q =
+                        h?.quality ?? qualityFromText(src.remarks, src.title);
                       const active = src.source === selectedSrc.source;
                       return (
                         <button
@@ -595,6 +601,18 @@ function AggregatePageClient() {
                           </div>
                           <div className='mt-1.5 text-xs text-gray-500 dark:text-gray-400'>
                             {src.episodes.length}集
+                            {q ? (
+                              <span
+                                className={
+                                  q === '4K'
+                                    ? 'text-amber-500 font-semibold'
+                                    : 'text-sky-500 dark:text-sky-300'
+                                }
+                              >
+                                {' '}
+                                · {q}
+                              </span>
+                            ) : null}
                           </div>
                           <div className='mt-0.5 text-xs'>
                             {h ? (
