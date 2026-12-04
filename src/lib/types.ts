@@ -31,6 +31,7 @@ export interface SearchResult {
   type_name?: string;
   douban_id?: number;
   actors?: string;
+  remarks?: string;
 }
 
 export interface DoubanItem {
