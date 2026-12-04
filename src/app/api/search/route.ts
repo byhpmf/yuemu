@@ -95,6 +95,7 @@ async function searchFromApi(
         type_name: item.type_name,
         douban_id: item.vod_douban_id,
         actors: item.vod_actor || '',
+        remarks: item.vod_remarks || '',
       };
     });
 
@@ -173,6 +174,7 @@ async function searchFromApi(
                 type_name: item.type_name,
                 douban_id: item.vod_douban_id,
                 actors: item.vod_actor || '',
+                remarks: item.vod_remarks || '',
               };
             });
           } catch (error) {
