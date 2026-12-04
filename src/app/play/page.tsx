@@ -83,6 +83,7 @@ function PlayPageClient() {
   const [belowPanel, setBelowPanel] = useState<'none' | 'episodes' | 'sources'>('none');
   // 是否已经开始过播放（用于竖屏中间大播放按钮：仅未开始时显示）
   const [hasStarted, setHasStarted] = useState(false);
+  const hasStartedRef = useRef(false);
   const [showShortcutHint, setShowShortcutHint] = useState(false);
   const [shortcutText, setShortcutText] = useState('');
   const [shortcutDirection, setShortcutDirection] = useState('');
@@ -202,6 +203,7 @@ function PlayPageClient() {
   // 总集数：从 detail 中获取，保证随 detail 更新而变化
   useEffect(() => {
     setHasStarted(false);
+    hasStartedRef.current = false;
   }, [currentSource, currentId, currentEpisodeIndex]);
 
   // 竖屏下方选项默认展开：剧集默认开选集，电影默认开换源（按源初始化一次）
@@ -464,7 +466,39 @@ function PlayPageClient() {
         }
       }, 0);
     }
+
+    // 自动播放：播放器就绪后主动 play()。
+    // 从详情页点「播放」进来的同文档导航通常还带着用户手势激活，可直接开播；
+    // 若被 iOS 自动播放策略拒绝（视频未开始），中间大播放按钮会兜底。
+    if (!hasStartedRef.current) {
+      try {
+        const playResult = playerRef.current?.play() as any;
+        if (playResult && typeof playResult.catch === 'function') {
+          playResult.catch(() => undefined);
+        }
+      } catch (_) {
+        // 忽略异常
+      }
+    }
   };
+
+  // 自动播放兜底：若浏览器拦下了自动播放，用户在页面任意位置点一下即开播
+  // （仅在从未开始播放时生效，不影响正常暂停）
+  useEffect(() => {
+    const unlock = () => {
+      if (hasStartedRef.current) return;
+      try {
+        const playResult = playerRef.current?.play() as any;
+        if (playResult && typeof playResult.catch === 'function') {
+          playResult.catch(() => undefined);
+        }
+      } catch (_) {
+        // 忽略异常
+      }
+    };
+    document.addEventListener('pointerdown', unlock);
+    return () => document.removeEventListener('pointerdown', unlock);
+  }, []);
 
   const onEnded = () => {
     const d = detailRef.current;
@@ -1571,7 +1605,10 @@ function PlayPageClient() {
         controlsDelay={3000}
         key={playerReloadKey}
         onCanPlay={onCanPlay}
-        onPlay={() => setHasStarted(true)}
+        onPlay={() => {
+          hasStartedRef.current = true;
+          setHasStarted(true);
+        }}
         onEnded={onEnded}
         onTimeUpdate={onTimeUpdate}
         onPause={saveCurrentPlayProgress}
