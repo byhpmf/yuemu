@@ -75,23 +75,27 @@ function HomeClient() {
   });
 
   useEffect(() => {
-    // 各栏目并行拉取、独立上屏，一个栏目失败不影响其他栏目
+    // 各栏目并行拉取、独立上屏，一个栏目失败不影响其他栏目；失败自动重试一次
     HOME_SECTIONS.forEach(async (sec) => {
-      try {
-        const res = await fetch(
-          `/api/douban?type=${sec.type}&tag=${encodeURIComponent(
-            sec.tag
-          )}&v=2`
-        );
-        if (!res.ok) {
-          setSectionData((prev) => ({ ...prev, [sec.key]: prev[sec.key] ?? [] }));
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch(
+            `/api/douban?type=${sec.type}&tag=${encodeURIComponent(
+              sec.tag
+            )}&v=2`
+          );
+          if (!res.ok) throw new Error('fetch failed');
+          const data: DoubanResult = await res.json();
+          setSectionData((prev) => ({ ...prev, [sec.key]: data.list || [] }));
           return;
+        } catch {
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 1500));
+            continue;
+          }
+          // 重试后仍失败：标记为已加载（空），避免磁贴永久骨架
+          setSectionData((prev) => ({ ...prev, [sec.key]: prev[sec.key] ?? [] }));
         }
-        const data: DoubanResult = await res.json();
-        setSectionData((prev) => ({ ...prev, [sec.key]: data.list || [] }));
-      } catch {
-        // 单个栏目失败不影响其他栏目；标记为已加载（空），避免磁贴永久骨架
-        setSectionData((prev) => ({ ...prev, [sec.key]: prev[sec.key] ?? [] }));
       }
     });
   }, []);
