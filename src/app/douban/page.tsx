@@ -61,32 +61,41 @@ function DoubanPageClient() {
     setIsLoadingMore(false);
 
     const gen = ++reqGenRef.current;
-    // 立即加载第一页数据
+    // 立即加载第一页数据；失败自动重试一次（豆瓣上游慢/手机网络抖动常见）
     const loadInitialData = async () => {
-      try {
-        setLoading(true);
-        const response = await fetch(
-          `/api/douban?type=${type}&tag=${tag}&pageSize=25&pageStart=0&v=2`
-        );
+      setLoading(true);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const response = await fetch(
+            `/api/douban?type=${type}&tag=${encodeURIComponent(
+              tag
+            )}&pageSize=25&pageStart=0&v=2`
+          );
 
-        if (!response.ok) {
-          throw new Error('获取豆瓣数据失败');
-        }
+          if (!response.ok) {
+            throw new Error('获取豆瓣数据失败');
+          }
 
-        const data: DoubanResult = await response.json();
-        if (gen !== reqGenRef.current) return;
+          const data: DoubanResult = await response.json();
+          if (gen !== reqGenRef.current) return;
 
-        if (data.code === 200) {
-          setDoubanData(data.list);
-          setHasMore(data.list.length === 25);
-        } else {
+          if (data.code === 200) {
+            setDoubanData(data.list);
+            setHasMore(data.list.length === 25);
+            setLoading(false);
+            return;
+          }
           throw new Error(data.message || '获取数据失败');
+        } catch (err) {
+          if (gen !== reqGenRef.current) return;
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 1200));
+            if (gen !== reqGenRef.current) return;
+            continue;
+          }
+          setError(err instanceof Error ? err.message : '获取豆瓣数据失败');
+          setLoading(false);
         }
-      } catch (err) {
-        if (gen !== reqGenRef.current) return;
-        setError(err instanceof Error ? err.message : '获取豆瓣数据失败');
-      } finally {
-        if (gen === reqGenRef.current) setLoading(false);
       }
     };
 
@@ -102,9 +111,9 @@ function DoubanPageClient() {
           setIsLoadingMore(true);
 
           const response = await fetch(
-            `/api/douban?type=${type}&tag=${tag}&pageSize=25&pageStart=${
-              currentPage * 25
-            }&v=2`
+            `/api/douban?type=${type}&tag=${encodeURIComponent(
+              tag
+            )}&pageSize=25&pageStart=${currentPage * 25}&v=2`
           );
 
           if (!response.ok) {
@@ -120,10 +129,11 @@ function DoubanPageClient() {
           } else {
             throw new Error(data.message || '获取数据失败');
           }
-        } catch (err) {
-          setError(err instanceof Error ? err.message : '获取豆瓣数据失败');
+        } catch {
+          // 翻页失败保留已加载内容，只停止继续加载，不整页报错
+          if (gen === reqGenRef.current) setHasMore(false);
         } finally {
-          setIsLoadingMore(false);
+          if (gen === reqGenRef.current) setIsLoadingMore(false);
         }
       };
 
